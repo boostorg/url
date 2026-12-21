@@ -188,102 +188,30 @@ remove_scheme()
     // already keeps a colon in the next segment
     // from looking like a scheme, and the colon
     // encoding below starts at the path
-    core::string_view fseg = impl_.get(id_path);
-    fseg = fseg.substr(0, fseg.find('/'));
-    bool const encode_colon =
-        !has_authority() &&
+    core::string_view first_seg = impl_.get(id_path);
+    first_seg = first_seg.substr(0, first_seg.find('/'));
+    // Without a scheme, a colon in the first
+    // segment would read as a scheme delimiter,
+    // so each one must become "%3A"
+    std::size_t colons = 0;
+    if( !has_authority() &&
         impl_.nseg_ > 0 &&
-        s_[po] != '/' &&
-        fseg.contains(':');
-    if(!encode_colon)
+        s_[po] != '/')
     {
-        // just remove the scheme
-        resize_impl(id_scheme, 0, op);
-        impl_.scheme_ = urls::scheme::none;
-        check_invariants();
-        return *this;
+        for(char c : first_seg)
+            colons += c == ':';
     }
-    // encode any ":" in the first path segment
-    BOOST_ASSERT(sn >= 2);
-    auto pn = impl_.len(id_path);
-    std::size_t cn = 0;
-    for (char c: fseg)
-        cn += c == ':';
-    std::size_t new_size =
-        size() - sn + 2 * cn;
-    bool need_resize = new_size > size();
-    if (need_resize)
-    {
-        resize_impl(
-            id_path, pn + 2 * cn, op);
-    }
-    // move [id_scheme, id_path) left
-    op.move(
-        s_,
-        s_ + sn,
-        po - sn);
-    // move [id_path, id_query) left
-    auto qo = impl_.offset(id_query);
-    op.move(
-        s_ + po - sn,
-        s_ + po,
-        qo - po);
-    // move [id_query, id_end) left
-    op.move(
-        s_ + qo - sn + (need_resize ? 0 : 2 * cn),
-        s_ + qo,
-        impl_.offset(id_end) - qo);
-
-    // adjust part offsets.
-    // (po and qo are invalidated)
-    if (need_resize)
-    {
-        impl_.adjust_left(id_user, id_end, sn);
-    }
-    else
-    {
-        impl_.adjust_left(id_user, id_path, sn);
-        impl_.adjust_left(id_query, id_end, sn - 2 * cn);
-    }
-    if (encode_colon)
-    {
-        // move the 2nd, 3rd, ... segments
-        auto begin = s_ + impl_.offset(id_path);
-        auto it = begin;
-        auto end = begin + pn;
-        while (it != end &&
-               *it != '/')
-            ++it;
-        // we don't need op here because this is
-        // an internal operation
-        std::memmove(it + (2 * cn), it, end - it);
-
-        // move 1st segment
-        auto src = s_ + impl_.offset(id_path) + pn;
-        auto dest = s_ + impl_.offset(id_query);
-        src -= end - it;
-        dest -= end - it;
-        pn -= end - it;
-        do {
-            --src;
-            --dest;
-            if (*src != ':')
-            {
-                *dest = *src;
-            }
-            else
-            {
-                // use uppercase as required by
-                // syntax-based normalization
-                *dest-- = 'A';
-                *dest-- = '3';
-                *dest = '%';
-            }
-            --pn;
-        } while (pn);
-    }
-    s_[size()] = '\0';
+    // count before resizing: first_seg
+    // points into the buffer
+    auto const pn = impl_.len(id_path);
+    resize_impl(id_scheme, 0, op);
     impl_.scheme_ = urls::scheme::none;
+    if(colons == 0)
+        return *this;
+    // "b:c/d?q" -> "b:c/d··?q" -> "b%3Ac/d?q"
+    resize_impl(id_path, pn + 2 * colons, op);
+    detail::encode_first_segment_colons(
+        s_ + impl_.offset(id_path), pn, colons);
     return *this;
 }
 
@@ -2300,42 +2228,16 @@ normalize_path()
         if (first_seg.contains(':'))
         {
             pn = p.size();
-            auto cn =
-                std::count(
-                    first_seg.begin(),
-                    first_seg.end(),
-                    ':');
+            auto const colons =
+                static_cast<std::size_t>(
+                    std::count(
+                        first_seg.begin(),
+                        first_seg.end(),
+                        ':'));
             resize_impl(
-                id_path, pn + (2 * cn), op);
-            auto begin = s_ + impl_.offset(id_path);
-            auto it = begin;
-            auto end = begin + pn;
-            while (it != end &&
-                   *it != '/')
-            {
-                ++it;
-            }
-            std::memmove(it + (2 * cn), it, end - it);
-            auto src = s_ + impl_.offset(id_path) + pn;
-            auto dest = s_ + impl_.offset(id_query);
-            src -= end - it;
-            dest -= end - it;
-            pn -= end - it;
-            do {
-                --src;
-                --dest;
-                if (*src != ':')
-                {
-                    *dest = *src;
-                }
-                else
-                {
-                    *dest-- = 'A';
-                    *dest-- = '3';
-                    *dest = '%';
-                }
-                --pn;
-            } while (pn);
+                id_path, pn + 2 * colons, op);
+            detail::encode_first_segment_colons(
+                s_ + impl_.offset(id_path), pn, colons);
         }
     }
 
