@@ -104,6 +104,35 @@ struct url_base_test
         remove("yabba:dabba:doo:doo", "dabba%3Adoo%3Adoo");
         remove("x::::", "%3A%3A%3A");
 
+        {
+            // encoding the colons makes the url
+            // longer than removing the scheme
+            // makes it shorter: the query and
+            // fragment must land right after the
+            // grown path
+            auto check = [](
+                core::string_view s,
+                core::string_view after)
+            {
+                url u(s);
+                u.remove_scheme();
+                url_view v(after);
+                BOOST_TEST_EQ(u.buffer(), after);
+                BOOST_TEST(u.scheme().empty());
+                BOOST_TEST_EQ(u.encoded_path(), v.encoded_path());
+                BOOST_TEST_EQ(u.has_query(), v.has_query());
+                BOOST_TEST_EQ(u.encoded_query(), v.encoded_query());
+                BOOST_TEST_EQ(u.has_fragment(), v.has_fragment());
+                BOOST_TEST_EQ(u.encoded_fragment(), v.encoded_fragment());
+            };
+
+            check("a:b:c:d:e/f?x=1", "b%3Ac%3Ad%3Ae/f?x=1");
+            check("x:a:b:c#frag", "a%3Ab%3Ac#frag");
+            check("x::::?q#f", "%3A%3A%3A?q#f");
+            check("x:a:b:c/d?", "a%3Ab%3Ac/d?");
+            check("x:a:b:c#", "a%3Ab%3Ac#");
+        }
+
 
         {
             // remove_scheme() keeps a "./" prefix
