@@ -230,7 +230,7 @@ remove_scheme()
         qo - po);
     // move [id_query, id_end) left
     op.move(
-        s_ + qo - sn + 2 * cn,
+        s_ + qo - sn + (need_resize ? 0 : 2 * cn),
         s_ + qo,
         impl_.offset(id_end) - qo);
 
