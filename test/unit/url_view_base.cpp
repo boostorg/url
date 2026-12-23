@@ -141,6 +141,10 @@ struct url_view_base_test
         ipv6("1::6:192.168.0.1");
 
         ipvfut("v1.x");
+        // issue #1020
+        // "v" is case-insensitive
+        ipvfut("V1.x");
+        ipvfut("V1Fe.==GU==");
 
         name("www.example.com");
         name("www%2eexample%2ecom");

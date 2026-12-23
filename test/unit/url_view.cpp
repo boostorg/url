@@ -1271,6 +1271,15 @@ public:
             }
         }
         {
+            // issue #1020
+            BOOST_URL_CXX20_CONSTEXPR auto r = parse_uri("http://[V1.x]/");
+            BOOST_TEST(r.has_value());
+            if (r.has_value())
+            {
+                BOOST_TEST(r.value().host_type() == host_type::ipvfuture);
+            }
+        }
+        {
             BOOST_URL_CXX20_CONSTEXPR auto r = parse_absolute_uri("http://example.com/path?query");
             BOOST_TEST(r.has_value());
             if (r.has_value())

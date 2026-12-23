@@ -99,6 +99,7 @@ struct cs_delim_rule
     {
     }
 
+    BOOST_URL_CXX20_CONSTEXPR
     system::result<value_type>
     parse(
         char const*& it,
@@ -107,13 +108,13 @@ struct cs_delim_rule
         if(it == end)
         {
             // end
-            BOOST_URL_RETURN_EC(
+            BOOST_URL_CONSTEXPR_RETURN_EC(
                 error::need_more);
         }
         if(! cs_(*it))
         {
             // wrong character
-            BOOST_URL_RETURN_EC(
+            BOOST_URL_CONSTEXPR_RETURN_EC(
                 error::mismatch);
         }
         return core::string_view{

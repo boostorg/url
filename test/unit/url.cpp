@@ -1227,6 +1227,9 @@ struct url_test
                   "http://cppalliance.org/");
             check("http://%43%70%50%61%6c%6Ci%61n%43e.org/",
                   "http://cppalliance.org/");
+            // issue #1020
+            check("http://[V1F.Ab]/",
+                  "http://[v1f.ab]/");
             check("http://cppalliance.org/a/b/c/./../../g",
                   "http://cppalliance.org/a/g");
             check("http://cppalliance.org/aa/bb/cc/./../../gg",
