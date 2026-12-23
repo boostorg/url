@@ -270,6 +270,24 @@ public:
             BOOST_TEST(a.host_ipvfuture() == "v1.x");
         }
         {
+            // issue #1020
+            // "v" is case-insensitive
+            auto a = parse_authority(
+                "[V1.x]:8080").value();
+            BOOST_TEST(a.host_type() ==
+                host_type::ipvfuture);
+            BOOST_TEST(a.encoded_host() ==
+                "[V1.x]");
+            BOOST_TEST(a.host_ipvfuture() == "V1.x");
+            BOOST_TEST(a.port() == "8080");
+
+            BOOST_TEST(parse_authority("[V]").has_error());
+            BOOST_TEST(parse_authority("[V1]").has_error());
+            BOOST_TEST(parse_authority("[V1.]").has_error());
+            BOOST_TEST(parse_authority("[V.x]").has_error());
+            BOOST_TEST(parse_authority("[W1.x]").has_error());
+        }
+        {
             // issue #1004
             // decoded host size with zone_id
             auto check = [](

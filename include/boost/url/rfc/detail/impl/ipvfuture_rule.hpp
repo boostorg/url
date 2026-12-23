@@ -17,6 +17,7 @@
 #include <boost/url/grammar/delim_rule.hpp>
 #include <boost/url/grammar/error.hpp>
 #include <boost/url/grammar/hexdig_chars.hpp>
+#include <boost/url/grammar/lut_chars.hpp>
 #include <boost/url/grammar/parse.hpp>
 #include <boost/url/grammar/token_rule.hpp>
 #include <boost/url/grammar/tuple_rule.hpp>
@@ -42,7 +43,9 @@ parse(
     auto rv = grammar::parse(
         it, end,
         grammar::tuple_rule(
-            grammar::delim_rule('v'),
+            // "v" is case-insensitive (rfc3986 3.2.2)
+            grammar::delim_rule(
+                grammar::lut_chars("vV")),
             grammar::token_rule(
                 grammar::hexdig_chars),
             grammar::delim_rule('.'),

@@ -1319,6 +1319,7 @@ struct url_base_test
         set_host("127.0.0.1", "//127.0.0.1", host_type::ipv4);
         set_host("[1::6:c0a8:1]", "//[1::6:c0a8:1]", host_type::ipv6 );
         set_host("[v42.69]", "//[v42.69]", host_type::ipvfuture );
+        set_host("[V42.69]", "//[V42.69]", host_type::ipvfuture );
         set_host("www.example.com", "//www.example.com", host_type::name);
         set_host("%5b%3a", "//%255b%253a", host_type::name);
 
@@ -1331,6 +1332,7 @@ struct url_base_test
         set_encoded_host("[1::6:c0a8:1]", "//[1::6:c0a8:1]", host_type::ipv6 );
         set_encoded_host("[::ffff:192.168.102.0]", "//[::ffff:192.168.102.0]", host_type::ipv6 );
         set_encoded_host("[v42.69]", "//[v42.69]", host_type::ipvfuture );
+        set_encoded_host("[V42.69]", "//[V42.69]", host_type::ipvfuture );
         set_encoded_host("www.example.com", "//www.example.com", host_type::name);
         set_encoded_host("%5b%3a", "//%5b%3a", host_type::name);
         set_encoded_host("%00", "//%00", host_type::name);
@@ -1339,6 +1341,7 @@ struct url_base_test
         set_host_address("127.0.0.1", "//127.0.0.1", host_type::ipv4);
         set_host_address("1::6:c0a8:1", "//[1::6:c0a8:1]", host_type::ipv6 );
         set_host_address("v42.69", "//[v42.69]", host_type::ipvfuture );
+        set_host_address("V42.69", "//[V42.69]", host_type::ipvfuture );
         set_host_address("www.example.com", "//www.example.com", host_type::name);
         set_host_address("%5b%3a", "//%255b%253a", host_type::name);
 
@@ -1347,6 +1350,7 @@ struct url_base_test
         set_encoded_host_address("127%2e0.0.1", "//127%2e0.0.1", host_type::name);
         set_encoded_host_address("1::6:c0a8:1", "//[1::6:c0a8:1]", host_type::ipv6 );
         set_encoded_host_address("v42.69", "//[v42.69]", host_type::ipvfuture );
+        set_encoded_host_address("V42.69", "//[V42.69]", host_type::ipvfuture );
         set_encoded_host_address("www.example.com", "//www.example.com", host_type::name);
         set_encoded_host_address("%5b%3a", "//%5b%3a", host_type::name);
 
@@ -1392,6 +1396,7 @@ struct url_base_test
         }
 
         set_host_ipvfuture("v42.69", "//[v42.69]");
+        set_host_ipvfuture("V42.69", "//[V42.69]");
         BOOST_TEST_THROWS(url().set_host_ipvfuture("127.0.0.1"), system::system_error);
 
         set_host_name("www.example.com", "//www.example.com");

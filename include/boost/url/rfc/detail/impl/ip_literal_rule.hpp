@@ -15,6 +15,7 @@
 #include <boost/url/rfc/ipv6_address_rule.hpp>
 #include <boost/url/rfc/detail/ipv6_addrz_rule.hpp>
 #include <boost/url/rfc/detail/ipvfuture_rule.hpp>
+#include <boost/url/grammar/ci_string.hpp>
 #include <boost/url/grammar/delim_rule.hpp>
 #include <boost/url/grammar/error.hpp>
 #include <boost/url/grammar/parse.hpp>
@@ -48,7 +49,8 @@ parse(
         BOOST_URL_CONSTEXPR_RETURN_EC(
             grammar::error::invalid);
     }
-    if(*it != 'v')
+    // "v" is case-insensitive (rfc3986 3.2.2)
+    if(grammar::to_lower(*it) != 'v')
     {
         // IPv6address
         auto it0 = it;

@@ -579,7 +579,7 @@ set_host(
         s.back() == ']')
     {
         // IP-literal
-        if (s[1] != 'v')
+        if (grammar::to_lower(s[1]) != 'v')
         {
             // IPv6-address
             auto innersv = s.substr(1, s.size() - 2);
@@ -656,7 +656,7 @@ set_encoded_host(
         s.back() == ']')
     {
         // IP-literal
-        if (s[1] != 'v')
+        if (grammar::to_lower(s[1]) != 'v')
         {
             // IPv6-address
             auto innersv = s.substr(1, s.size() - 2);
@@ -734,7 +734,7 @@ set_host_address(
     if (!s.empty())
     {
         // IP-literal
-        if (s[0] != 'v')
+        if (grammar::to_lower(s[0]) != 'v')
         {
             // IPv6-address
             auto innerit = s.begin();
@@ -804,7 +804,7 @@ set_encoded_host_address(
     if( !s.empty() )
     {
         // IP-literal
-        if (s[0] != 'v')
+        if (grammar::to_lower(s[0]) != 'v')
         {
             // IPv6-address
             auto innerit = s.begin();
