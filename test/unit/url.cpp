@@ -1290,6 +1290,10 @@ struct url_test
             // issue #1020
             check("http://[V1F.Ab]/",
                   "http://[v1f.ab]/");
+            // issue #1021: the zone of
+            // an IPv6 address
+            check("http://[fe80::1%25%65th%3a0]/",
+                  "http://[fe80::1%25eth%3A0]/");
             check("http://cppalliance.org/a/b/c/./../../g",
                   "http://cppalliance.org/a/g");
             check("http://cppalliance.org/aa/bb/cc/./../../gg",

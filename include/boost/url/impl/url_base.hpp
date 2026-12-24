@@ -1901,7 +1901,10 @@ normalize_authority()
     op_t op(*this);
 
     // normalize host
-    if (host_type() == urls::host_type::name)
+    // Only names and the zone of an IPv6 address
+    // can have percent-escapes.
+    if (host_type() == urls::host_type::name ||
+        host_type() == urls::host_type::ipv6)
     {
         normalize_octets_impl(id_host, op);
     }
