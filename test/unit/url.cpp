@@ -1171,6 +1171,66 @@ struct url_test
             BOOST_TEST_CSTR_EQ(u.buffer(), "https://www.example.org/path/index.html?asdf%20qwer=1%202%20");
             BOOST_TEST(!u.has_fragment());
         }
+
+        // issue #1021: resolve() removes the dot
+        // segments and keeps every other escape as
+        // it is, whatever the kind of reference
+        {
+            auto check_ref = [](
+                core::string_view base,
+                core::string_view ref,
+                core::string_view expected)
+            {
+                url dest;
+                BOOST_TEST(resolve(
+                    parse_uri(base).value(),
+                    parse_uri_reference(ref).value(),
+                    dest).has_value());
+                BOOST_TEST_EQ(dest.buffer(), expected);
+                // in place
+                url u = parse_uri(base).value();
+                BOOST_TEST(u.resolve(
+                    parse_uri_reference(
+                        ref).value()).has_value());
+                BOOST_TEST_EQ(u.buffer(), expected);
+                // the same resource once normalized
+                u.normalize();
+                BOOST_TEST_EQ(u, dest);
+            };
+
+            // the two inputs of the issue
+            check_ref("http://a/b/c/d;p2q", "g;xCc%211",
+                "http://a/b/c/g;xCc%211");
+            check_ref("http://fxamp?e.tdstU?UUU",
+                "x=%aaaaaaaVa2e&y=%2F&z=z=%3a&",
+                "http://fxamp/x=%aaaaaaaVa2e&y=%2F&z=z=%3a&");
+
+            core::string_view const base =
+                "http://a/b/c/d;p?q";
+            check_ref(base, "http://x/y%3Bz", "http://x/y%3Bz");
+            check_ref(base, "//x/y%2Cz", "http://x/y%2Cz");
+            check_ref(base, "/y%26z", "http://a/y%26z");
+            check_ref(base, "g?x%3Dy#z%21",
+                "http://a/b/c/g?x%3Dy#z%21");
+
+            // unreserved chars and lowercase digits
+            check_ref(base, "x%2ey%61", "http://a/b/c/x%2ey%61");
+            check_ref(base, "%7Euser", "http://a/b/c/%7Euser");
+            check_ref(base, "a%2fb", "http://a/b/c/a%2fb");
+            check_ref("http://a/%62/c", "g", "http://a/%62/g");
+
+            // "%2E" in a dot segment is a "."
+            check_ref(base, "%2E%2E/x", "http://a/b/x");
+            check_ref(base, ".%2e/x", "http://a/b/x");
+            check_ref(base, "%2e/x", "http://a/b/c/x");
+            check_ref(base, "x/%2E", "http://a/b/c/x/");
+            check_ref(base, "x/%2e%2E", "http://a/b/c/");
+            check_ref(base, "x/%2e%2E/y", "http://a/b/c/y");
+            check_ref(base, "%2E%2E/../x", "http://a/x");
+            check_ref(base, "/%2E%2E/x", "http://a/../x");
+            check_ref(base, "%2E%2E%2E/x", "http://a/b/c/%2E%2E%2E/x");
+            check_ref("http://a/b/%2E%2E/c", "g", "http://a/g");
+        }
     }
 
     //--------------------------------------------

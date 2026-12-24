@@ -299,9 +299,9 @@ remove_dot_segments(
     auto dot_starts_with = [](
         core::string_view str, core::string_view dots, std::size_t& n)
     {
-        // starts_with for encoded/decoded dots
-        // or decoded otherwise. return how many
-        // chars in str match the dots
+        // starts_with, where the dots in str can
+        // be encoded. n is how many chars in str
+        // match the dots
         n = 0;
         for (char c: dots)
         {
@@ -312,27 +312,19 @@ remove_dot_segments(
                 continue;
             }
 
-            // In the general case, we would need to
-            // check if the next char is an encoded
-            // dot.
-            // However, an encoded dot in `str`
-            // would have already been decoded in
-            // url_base::normalize_path().
-            // This needs to be undone if
-            // `remove_dot_segments` is used in a
-            // different context.
-            // if (str.size() > 2 &&
-            //     c == '.'
-            //     &&
-            //     str[0] == '%' &&
-            //     str[1] == '2' &&
-            //     (str[2] == 'e' ||
-            //      str[2] == 'E'))
-            // {
-            //     str.remove_prefix(3);
-            //     n += 3;
-            //     continue;
-            // }
+            // An encoded dot is also a dot:
+            // "%2E%2e/" is "../"
+            if (c == '.' &&
+                str.size() > 2 &&
+                str[0] == '%' &&
+                str[1] == '2' &&
+                (str[2] == 'e' ||
+                 str[2] == 'E'))
+            {
+                str.remove_prefix(3);
+                n += 3;
+                continue;
+            }
 
             n = 0;
             return false;

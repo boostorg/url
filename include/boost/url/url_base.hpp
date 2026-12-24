@@ -2904,16 +2904,18 @@ public:
 
         The resolution process works as if the
         relative reference is appended to the base
-        URI and the result is normalized.
+        URI and the "." and ".." segments of the
+        result are removed. The result is not
+        normalized: other percent-escapes are kept
+        as they are.
 
         Given the input base URL, this function
         resolves the relative reference
         as if performing the following steps:
 
         @li Ensure the base URI has at least a scheme
-        @li Normalizing the reference path
         @li Merge base and reference paths
-        @li Normalize the merged path
+        @li Remove the dot segments of the merged path
 
         This function places the result of the
         resolution into this URL in place.
@@ -3051,6 +3053,8 @@ private:
         CharSet const& allowed,
         op_t&) noexcept;
 
+    void remove_dot_segments_impl();
+
     void decoded_to_lower_impl(int id) noexcept;
     void to_lower_impl(int id) noexcept;
 };
@@ -3077,16 +3081,18 @@ private:
 
     The resolution process works as if the
     relative reference is appended to the base
-    URI and the result is normalized.
+    URI and the "." and ".." segments of the
+    result are removed. The result is not
+    normalized: other percent-escapes are kept
+    as they are.
 
     Given the input base URL, this function
     resolves the relative reference
     as if performing the following steps:
 
     @li Ensure the base URI has at least a scheme
-    @li Normalizing the reference path
     @li Merge base and reference paths
-    @li Normalize the merged path
+    @li Remove the dot segments of the merged path
 
     This function places the result of the
     resolution into `dest`, which can be

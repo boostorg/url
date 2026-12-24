@@ -1722,7 +1722,7 @@ resolve(
 
     if (this == &ref)
     {
-        normalize_path();
+        remove_dot_segments_impl();
         return {};
     }
 
@@ -1738,7 +1738,7 @@ resolve(
     {
         reserve_impl(ref.size(), op);
         copy(ref);
-        normalize_path();
+        remove_dot_segments_impl();
         return {};
     }
     if(ref.has_authority())
@@ -1752,7 +1752,7 @@ resolve(
         if (ref.encoded_path().empty())
             set_path_absolute(false);
         else
-            normalize_path();
+            remove_dot_segments_impl();
         if(ref.has_query())
             set_encoded_query(
                 ref.encoded_query());
@@ -1770,7 +1770,7 @@ resolve(
         reserve_impl(
             impl_.offset(id_query) +
             ref.size(), op);
-        normalize_path();
+        remove_dot_segments_impl();
         if(ref.has_query())
         {
             set_encoded_query(
@@ -1790,7 +1790,7 @@ resolve(
                 ref.size(), op);
         set_encoded_path(
             ref.encoded_path());
-        normalize_path();
+        remove_dot_segments_impl();
         if(ref.has_query())
             set_encoded_query(
                 ref.encoded_query());
@@ -1816,7 +1816,7 @@ resolve(
     es.insert(es.end(),
         ref.encoded_segments().begin(),
         ref.encoded_segments().end());
-    normalize_path();
+    remove_dot_segments_impl();
     if(ref.has_query())
         set_encoded_query(
             ref.encoded_query());
@@ -1940,9 +1940,6 @@ normalize_path()
 {
     op_t op(*this);
 
-    //
-    // Step 1: Percent-encoding normalization
-    //
     // Decode percent-encoded characters that are
     // valid unencoded in path segments (pchar),
     // and uppercase remaining hex digits.
@@ -1955,31 +1952,44 @@ normalize_path()
     //     a segment character)
     //
     // These new '.' and ':' characters can create
-    // ambiguities that Steps 2 and 3 must handle.
-    //
+    // ambiguities that remove_dot_segments_impl
+    // must handle.
     normalize_octets_impl(id_path, detail::segment_chars, op);
+    remove_dot_segments_impl();
+    return *this;
+}
+
+// Remove the "." and ".." segments of the path.
+// Other than that, percent-escapes are left as
+// they are, so resolve() can use this without
+// normalizing the path.
+inline
+void
+url_base::
+remove_dot_segments_impl()
+{
+    op_t op(*this);
     core::string_view p = impl_.get(id_path);
     char* p_dest = s_ + impl_.offset(id_path);
     char* p_end = s_ + impl_.offset(id_path + 1);
     auto pn = p.size();
 
     //
-    // Step 2: Preserve existing path shields
+    // Step 1: Preserve existing path shields
     //
     // If the URL has no authority, a path starting
     // with "//" would be misinterpreted as an
     // authority when serialized and re-parsed.
     // Some paths already have a dot prefix ("/."
     // or "./") that shields against this. We
-    // preserve them so remove_dot_segments (Step 3)
-    // does not strip them. Step 1 can also reveal
-    // new shields by decoding %2E to '.'.
+    // preserve them so remove_dot_segments (Step 2)
+    // does not strip them.
     //
-    // This is an optimization. Step 4 would create
+    // This is an optimization. Step 3 would create
     // a new shield anyway if remove_dot_segments
     // produces a problematic output, but preserving
     // an existing shield avoids the memmove in
-    // Step 4.
+    // Step 3.
     //
     // path_shield_len: number of leading bytes
     // to skip during remove_dot_segments.
@@ -2041,7 +2051,7 @@ normalize_path()
             //   //h/.//x -> //h//x (OK)
             // Requires no scheme: with a scheme,
             // remove_dot_segments would strip "./"
-            // and Step 4 handles any resulting "//".
+            // and Step 3 handles any resulting "//".
             //
             path_shield_len = 1;
             while (p.substr(path_shield_len, 3).starts_with("/./"))
@@ -2060,23 +2070,16 @@ normalize_path()
     }
 
     //
-    // Step 3: Remove "." and ".." segments
+    // Step 2: Remove "." and ".." segments
     //
     // RFC 3986 Section 5.2.4.
     //
     // If path_shield_len > 0, the first
     // path_shield_len characters are an existing
     // path shield ("/." or "./") that must
-    // be preserved (see Step 2), we tell
+    // be preserved (see Step 1), we tell
     // remove_dot_segments to start after that
     // prefix.
-    //
-    // Note: remove_dot_segments only recognizes
-    // literal '.' and '..', not encoded forms like
-    // '%2E'. This is correct here because Step 1
-    // already decoded %2E to '.'. If this function
-    // were called without Step 1, encoded dots
-    // would be missed.
     //
     bool was_absolute = is_path_absolute();
     p.remove_prefix(path_shield_len);
@@ -2085,12 +2088,12 @@ normalize_path()
         p_dest, p_end, p);
 
     //
-    // Step 4: Create path shield if needed,
+    // Step 3: Create path shield if needed,
     // then shrink path to final size
     //
     // remove_dot_segments can produce output that
     // needs a 2-byte shield prefix, as explained
-    // in step 2. The memmove below writes within
+    // in step 1. The memmove below writes within
     // the path region; when ".." cancellation has
     // consumed >= 2 bytes there is already slack,
     // but for short inputs that take the shield
@@ -2101,7 +2104,7 @@ normalize_path()
     {
         if (path_shield_len)
         {
-            // Step 2 already preserved a shield.
+            // Step 1 already preserved a shield.
             return false;
         }
         if (has_authority())
@@ -2177,7 +2180,7 @@ normalize_path()
     }
 
     //
-    // Step 5: Encode colons in first segment
+    // Step 4: Encode colons in first segment
     //
     // If the URL has no scheme and no authority,
     // a colon in the first path segment would be
@@ -2186,16 +2189,16 @@ normalize_path()
     //
     // Colons can appear in the first segment either
     // because they were already there (decoded from
-    // %3A in Step 1), or because remove_dot_segments
-    // (Step 3) canceled preceding segments via ".."
+    // %3A by the caller), or because remove_dot_segments
+    // (Step 2) canceled preceding segments via ".."
     // and exposed a colon that was deeper in the path.
     //
     // Example (pre-existing):
-    //   my%3Asharona -> Step 1: my:sharona
-    //   -> Step 5: my%3Asharona
+    //   my:sharona (from my%3Asharona)
+    //   -> Step 4: my%3Asharona
     // Example (exposed by dot removal):
-    //   a/../b:c -> Step 3: b:c
-    //   -> Step 5: b%3Ac
+    //   a/../b:c -> Step 2: b:c
+    //   -> Step 4: b%3Ac
     //
     // ALL colons in the first segment must be
     // encoded, not just the first one. In a
@@ -2242,7 +2245,7 @@ normalize_path()
     }
 
     //
-    // Step 6: Update path parameters
+    // Step 5: Update path parameters
     //
     {
         // The segment count is adjusted for the
@@ -2261,7 +2264,6 @@ normalize_path()
             detail::to_size_type(detail::decode_bytes_unsafe(
                 impl_.get(id_path)));
     }
-    return *this;
 }
 
 inline

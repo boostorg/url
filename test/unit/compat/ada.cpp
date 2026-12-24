@@ -2324,7 +2324,7 @@ struct ada_test
             // href: "http://example.com/foo%41%7a"
             BOOST_TEST_CSTR_EQ(u.scheme(), "http");
             BOOST_TEST_CSTR_EQ(u.encoded_host(), "example.com");
-            // Boost.URL normalizes octets when resolving the URL
+            // normalize_path() decodes unreserved octets
             // BOOST_TEST_CSTR_EQ(u.encoded_path(), "/foo%41%7A");
             BOOST_TEST_CSTR_EQ(u.encoded_path(), "/fooAz");
         }();
@@ -2351,7 +2351,7 @@ struct ada_test
             // href: "http://example.com/foo%00%51"
             BOOST_TEST_CSTR_EQ(u.scheme(), "http");
             BOOST_TEST_CSTR_EQ(u.encoded_host(), "example.com");
-            // Boost.URL normalizes octets when resolving the URL
+            // normalize_path() decodes unreserved octets
             // BOOST_TEST_CSTR_EQ(u.encoded_path(), "/foo%00%51");
             BOOST_TEST_CSTR_EQ(u.encoded_path(), "/foo%00Q");
         }();
@@ -2565,7 +2565,7 @@ struct ada_test
             // href: "http://www/foo%2Ehtml"
             BOOST_TEST_CSTR_EQ(u.scheme(), "http");
             BOOST_TEST_CSTR_EQ(u.encoded_host(), "www");
-            // Boost.URL normalizes octets when resolving the URL
+            // normalize_path() decodes unreserved octets
             // BOOST_TEST_CSTR_EQ(u.encoded_path(), "/foo%2Ehtml");
             BOOST_TEST_CSTR_EQ(u.encoded_path(), "/foo.html");
         }();
