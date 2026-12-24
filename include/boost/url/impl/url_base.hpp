@@ -1932,7 +1932,8 @@ normalize_path()
     //     because they are reserved)
     //
     // These new '.' characters can create dot
-    // segments that remove_dot_segments_impl must handle.
+    // segments, which remove_dot_segments_impl
+    // removes.
     normalize_octets_impl(id_path, op);
     remove_dot_segments_impl();
     return *this;
@@ -1954,125 +1955,40 @@ remove_dot_segments_impl()
     auto pn = p.size();
 
     //
-    // Step 1: Preserve existing path shields
-    //
-    // If the URL has no authority, a path starting
-    // with "//" would be misinterpreted as an
-    // authority when serialized and re-parsed.
-    // Some paths already have a dot prefix ("/."
-    // or "./") that shields against this. We
-    // preserve them so remove_dot_segments (Step 2)
-    // does not strip them.
-    //
-    // This is an optimization. Step 3 would create
-    // a new shield anyway if remove_dot_segments
-    // produces a problematic output, but preserving
-    // an existing shield avoids the memmove in
-    // Step 3.
-    //
-    // path_shield_len: number of leading bytes
-    // to skip during remove_dot_segments.
-    // Always 0 (no shield) or 2 ("/." or "./").
-    //
-    auto path_shield_len = 0;
-    if (!has_authority())
-    {
-        if (p.starts_with("/./"))
-        {
-            // (a) Absolute path with "/." prefix.
-            //
-            // Check if "/." shields a "//"
-            // underneath (possibly through
-            // multiple "/./" layers like "/././/").
-            // If so, preserve the first 2 chars.
-            //
-            // /.//evil -> /.//evil (preserved)
-            //   Without it: //evil (ambiguous).
-            // /././/evil -> /.//evil (same idea)
-            //
-            // Requires no authority (with authority,
-            // "//" in the path is unambiguous):
-            //   http://h/.//x -> http://h//x (OK)
-            // Scheme is irrelevant (absolute paths
-            // can't be confused with a scheme):
-            //   scheme:/.//x and /.//x both need it.
-            //
-            path_shield_len = 2;
-            while (p.substr(path_shield_len, 3).starts_with("/./"))
-            {
-                path_shield_len += 2;
-            }
-            if (p.substr(path_shield_len).starts_with("//"))
-            {
-                path_shield_len = 2;
-            }
-            else
-            {
-                path_shield_len = 0;
-            }
-        }
-        else if (
-            !has_scheme() &&
-            p.starts_with("./"))
-        {
-            // (b) Relative path with "./" prefix,
-            //     no scheme.
-            //
-            // Check if "./" shields a "//"
-            // underneath. If so, preserve it.
-            //
-            // .//evil -> .//evil (preserved)
-            //   Without it: //evil (ambiguous).
-            // ././/evil -> .//evil (same idea)
-            //
-            // Requires no authority (with authority,
-            // "//" in the path is unambiguous):
-            //   //h/.//x -> //h//x (OK)
-            // Requires no scheme: with a scheme,
-            // remove_dot_segments would strip "./"
-            // and Step 3 handles any resulting "//".
-            //
-            path_shield_len = 1;
-            while (p.substr(path_shield_len, 3).starts_with("/./"))
-            {
-                path_shield_len += 2;
-            }
-            if (p.substr(path_shield_len).starts_with("//"))
-            {
-                path_shield_len = 2;
-            }
-            else
-            {
-                path_shield_len = 0;
-            }
-        }
-    }
-
-    //
-    // Step 2: Remove "." and ".." segments
+    // Step 1: Remove "." and ".." segments
     //
     // RFC 3986 Section 5.2.4.
     //
-    // If path_shield_len > 0, the first
-    // path_shield_len characters are an existing
-    // path shield ("/." or "./") that must
-    // be preserved (see Step 1), we tell
-    // remove_dot_segments to start after that
-    // prefix.
+    // This also removes an existing path shield:
+    // a dot prefix ("/." or "./") that keeps a path
+    // from starting with "//". Step 2 adds it back
+    // if the path still needs it.
+    //
+    // "/.//" is an optimization. We leave its "/."
+    // where it is and only process what follows, so
+    // that a path that still needs the shield does
+    // not have to move:
+    //   /.//evil -> /.//evil (nothing moves)
+    //   /.//..   -> /        (Step 2 removes "/.")
     //
     bool was_absolute = is_path_absolute();
-    p.remove_prefix(path_shield_len);
-    p_dest += path_shield_len;
+    std::size_t const kept_shield_len =
+        !has_authority() &&
+        p.starts_with("/.//") ? 2 : 0;
+    p.remove_prefix(kept_shield_len);
+    p_dest += kept_shield_len;
     auto n = detail::remove_dot_segments(
         p_dest, p_end, p);
 
     //
-    // Step 3: Create path shield if needed,
+    // Step 2: Create path shield if needed,
     // then shrink path to final size
     //
-    // remove_dot_segments can produce output that
-    // needs a 2-byte shield prefix, as explained
-    // in step 1. The memmove below writes within
+    // If the URL has no authority, a path starting
+    // with "//" would be misinterpreted as an
+    // authority when serialized and re-parsed, so
+    // it needs a 2-byte shield prefix ("/." or
+    // "./"). The memmove below writes within
     // the path region; when ".." cancellation has
     // consumed >= 2 bytes there is already slack,
     // but for short inputs that take the shield
@@ -2081,11 +1997,6 @@ remove_dot_segments_impl()
     //
     bool needs_shield = [&]()
     {
-        if (path_shield_len)
-        {
-            // Step 1 already preserved a shield.
-            return false;
-        }
         if (has_authority())
         {
             // With an authority, "//" in the path
@@ -2127,7 +2038,20 @@ remove_dot_segments_impl()
         }
         return false;
     }();
-    if (needs_shield)
+    if (kept_shield_len != 0)
+    {
+        if (needs_shield)
+        {
+            // The shield is already in place
+            n += kept_shield_len;
+        }
+        else
+        {
+            std::memmove(
+                p_dest - kept_shield_len, p_dest, n);
+        }
+    }
+    else if (needs_shield)
     {
         if (n + 2 > pn)
         {
@@ -2150,16 +2074,16 @@ remove_dot_segments_impl()
             p_dest[0] = '.';
             p_dest[1] = '/';
         }
-        path_shield_len = 2;
+        n += 2;
     }
     if (n != pn)
     {
         BOOST_ASSERT(n < pn);
-        shrink_impl(id_path, n + path_shield_len, op);
+        shrink_impl(id_path, n, op);
     }
 
     //
-    // Step 4: Encode colons in first segment
+    // Step 3: Encode colons in first segment
     //
     // If the URL has no scheme and no authority,
     // a colon in the first path segment would be
@@ -2167,13 +2091,13 @@ remove_dot_segments_impl()
     // serialized and re-parsed.
     //
     // Colons can appear in the first segment because
-    // remove_dot_segments (Step 2) removed the
+    // remove_dot_segments (Step 1) removed the
     // segments before it and exposed a colon that
     // was deeper in the path:
-    //   ./b:c -> Step 2: b:c
-    //   -> Step 4: b%3Ac
-    //   a/../b:c -> Step 2: b:c
-    //   -> Step 4: b%3Ac
+    //   ./b:c -> Step 1: b:c
+    //   -> Step 3: b%3Ac
+    //   a/../b:c -> Step 1: b:c
+    //   -> Step 3: b%3Ac
     //
     // ALL colons in the first segment must be
     // encoded, not just the first one. In a
@@ -2220,7 +2144,7 @@ remove_dot_segments_impl()
     }
 
     //
-    // Step 5: Update path parameters
+    // Step 4: Update path parameters
     //
     {
         // The segment count is adjusted for the

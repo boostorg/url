@@ -1328,6 +1328,22 @@ struct url_test
             // issue 391
             check("my%3Asharona",
                   "my%3Asharona");
+            // issue #1021: dot segments
+            // left at the front of a relative path
+            // after ".." removes its first segment
+            check("x/../.", "");
+            check("x/.././y", "y");
+            check("x/.././..", "..");
+            check("x/.././a:b", "a%3Ab");
+            // issue #1021: ".." removes
+            // an empty first segment
+            check(".//..", "");
+            check(".//../y", "y");
+            check(".//.././y", "y");
+            check("x/..//..", "");
+            check("x/..//../y", "y");
+            check("s:.//..", "s:");
+            check("/.//..", "/");
             // issue 579
             check("https://www.boost.org/doc/../%69%6e%64%65%78%20file.html",
                   "https://www.boost.org/index%20file.html");

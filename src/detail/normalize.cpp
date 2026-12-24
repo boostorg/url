@@ -302,7 +302,9 @@ remove_dot_segments(
     // If the input buffer begins with a
     // prefix of "../" or "./", then remove
     // that prefix from the input buffer.
-    // Rule A can only happen at the beginning.
+    // Rule A only applies to the front of a
+    // relative path: at the beginning, and when
+    // ".." removes the first segment.
     // Errata 4547: Keep "../" in the beginning
     // https://www.rfc-editor.org/errata/eid4547
     //
@@ -311,9 +313,10 @@ remove_dot_segments(
     // if the input buffer consists only  of "."
     // or "..", then remove that from the input
     // buffer.
-    // Rule D can only happen after Rule A because:
-    // - B and C write "/" to the input
-    // - E writes "/" to input or returns
+    // Rule D always runs right after Rule A. So
+    // Rules A and D run together: at the beginning,
+    // and again when ".." removes the first segment
+    // of a relative path.
     //
     // Then:
     // - Rule B: ignore ".": write "/" to the input
@@ -373,35 +376,40 @@ remove_dot_segments(
         return n == str.size();
     };
 
-    // Rule A
+    // Rules A and D
     std::size_t n;
-    while (!input.empty())
+    auto remove_leading_dots = [&]()
     {
-        if (dot_starts_with(input, "../", n))
+        // Rule A
+        while (!input.empty())
+        {
+            if (dot_starts_with(input, "../", n))
+            {
+                // Errata 4547
+                append(dest, end, "../");
+                input.remove_prefix(n);
+                continue;
+            }
+            else if (!dot_starts_with(input, "./", n))
+            {
+                break;
+            }
+            input.remove_prefix(n);
+        }
+
+        // Rule D
+        if( dot_equal(input, "."))
+        {
+            input = {};
+        }
+        else if( dot_equal(input, "..") )
         {
             // Errata 4547
-            append(dest, end, "../");
-            input.remove_prefix(n);
-            continue;
+            append(dest, end, "..");
+            input = {};
         }
-        else if (!dot_starts_with(input, "./", n))
-        {
-            break;
-        }
-        input.remove_prefix(n);
-    }
-
-    // Rule D
-    if( dot_equal(input, "."))
-    {
-        input = {};
-    }
-    else if( dot_equal(input, "..") )
-    {
-        // Errata 4547
-        append(dest, end, "..");
-        input = {};
-    }
+    };
+    remove_leading_dots();
 
     // 2. While the input buffer is not empty,
     // loop as follows:
@@ -462,7 +470,18 @@ remove_dot_segments(
                     dest = dest0;
                     if (!is_absolute)
                     {
-                        input.remove_prefix(1);
+                        // The spec leaves the '/' in the
+                        // input here, which would turn a
+                        // relative path into an absolute
+                        // one: "x/../y" -> "/y". We remove
+                        // it to keep the path relative, so
+                        // the input can now start with "./"
+                        // or "../", and rules A and D have
+                        // to run again:
+                        // "x/.././y" -> "./y" -> "y"
+                        input.remove_prefix(n);
+                        remove_leading_dots();
+                        continue;
                     }
                 }
                 else
@@ -479,13 +498,19 @@ remove_dot_segments(
                 }
                 else
                 {
-                    // AFREITAS: Although we have no formal proof
-                    // for that, the output can't be relative
-                    // and empty at this point because relative
-                    // paths will fall in the `dest0 != dest`
-                    // case above of this rule C and then the
-                    // general case of rule E for "..".
-                    append(dest, end, "..");
+                    // The output is empty, but the path
+                    // had an empty first segment: rule A
+                    // turned ".//../y" into "/../y". The
+                    // ".." removes that empty segment. As
+                    // in the case above, we also remove
+                    // the '/' that the spec leaves, to
+                    // keep the path relative, and rules A
+                    // and D have to run again:
+                    // ".//.././y" -> "/.././y" -> "./y"
+                    // -> "y"
+                    input.remove_prefix(n);
+                    remove_leading_dots();
+                    continue;
                 }
             }
             input.remove_prefix(n - 1);
@@ -529,20 +554,12 @@ remove_dot_segments(
             }
             else
             {
-                // Output is empty: append dotdot
+                // Output is empty. In a relative path,
+                // the ".." removes an empty first
+                // segment: ".//.." -> ""
                 if (is_absolute)
                 {
                     append(dest, end, "/..");
-                }
-                else
-                {
-                    // AFREITAS: Although we have no formal proof
-                    // for that, the output can't be relative
-                    // and empty at this point because relative
-                    // paths will fall in the `dest0 != dest`
-                    // case above of this rule C and then the
-                    // general case of rule E for "..".
-                    append(dest, end, "..");
                 }
             }
             input = {};
