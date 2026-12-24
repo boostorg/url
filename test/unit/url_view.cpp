@@ -1091,6 +1091,43 @@ public:
             //bad(":/"); // colon not ok in relative-part
         }
 
+        // issue #1022: the path after an authority
+        // must be empty or start with '/'
+        {
+            auto const bad = [](
+                core::string_view s)
+            {
+                BOOST_TEST_NOT(parse_relative_ref(s));
+                BOOST_TEST_NOT(parse_uri_reference(s));
+            };
+
+            // no '/' between the port and the path
+            bad("//aaa:0p");
+            bad("//x:80p/q?k=v#f");
+            bad("//x:80%41");
+            bad("//1.2.3.4:80p");
+
+            // same, and the port is empty
+            bad("//x:p");
+
+            // no '/' between the ']' of the host and the path
+            bad("//[::1]p");
+            bad("//[v1.a]p");
+
+            // the host ends at the second '@',
+            // so the path is "@p"
+            bad("//u@h@p");
+
+            // the path is empty or starts with '/'
+            ok("//x?q");
+            ok("//x#f");
+            ok("//x:?q");
+            ok("//x:80?q");
+            ok("//x:80#f");
+            ok("//[::1]?q");
+            ok("//[::1]/p");
+        }
+
         // path-absolute
         {
             ok("/");
