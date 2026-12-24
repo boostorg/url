@@ -47,6 +47,7 @@ BOOST_URL_DECL
 void
 normalized_path_digest(
     segments_encoded_view segs,
+    bool no_scheme_or_authority,
     fnv_1a& hasher) noexcept;
 
 BOOST_URL_DECL
@@ -63,15 +64,10 @@ compare_encoded(
 
 BOOST_URL_DECL
 int
-compare_encoded_query(
-    core::string_view lhs,
-    core::string_view rhs) noexcept;
-
-BOOST_URL_DECL
-int
 segments_compare(
     segments_encoded_view seg0,
-    segments_encoded_view seg1) noexcept;
+    segments_encoded_view seg1,
+    bool no_scheme_or_authority) noexcept;
 
 } // detail
 
@@ -89,7 +85,8 @@ digest(std::size_t salt) const noexcept
     detail::ci_digest_encoded(impl().get(id_host), h);
     h.put(impl().get(id_port));
     detail::normalized_path_digest(
-        encoded_segments(), h);
+        encoded_segments(),
+        !has_scheme() && !has_authority(), h);
     detail::digest_encoded(impl().get(id_query), h);
     detail::digest_encoded(impl().get(id_frag), h);
     return h.digest();
@@ -726,7 +723,8 @@ compare(const url_view_base& other) const noexcept
 
     comp = detail::segments_compare(
         encoded_segments(),
-        other.encoded_segments());
+        other.encoded_segments(),
+        !has_scheme() && !has_authority());
     if ( comp != 0 )
         return comp;
 
@@ -738,7 +736,7 @@ compare(const url_view_base& other) const noexcept
 
     if (has_query())
     {
-        comp = detail::compare_encoded_query(
+        comp = detail::compare_encoded(
             encoded_query(),
             other.encoded_query());
         if ( comp != 0 )

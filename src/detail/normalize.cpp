@@ -14,7 +14,7 @@
 #include <boost/url/detail/decode.hpp>
 #include <boost/url/segments_encoded_view.hpp>
 #include <boost/url/grammar/ci_string.hpp>
-#include <boost/url/grammar/lut_chars.hpp>
+#include <boost/url/rfc/unreserved_chars.hpp>
 #include <boost/assert.hpp>
 #include <boost/core/ignore_unused.hpp>
 #include <cstring>
@@ -24,26 +24,166 @@ namespace boost {
 namespace urls {
 namespace detail {
 
+namespace {
+
+/* Compare one char of two normalized strings
+
+   A reserved char and its escape are different
+   chars after normalization, so the values are
+   not enough to compare them:
+
+   @code
+   lhs    rhs    result
+   "a"    "b"    -1   'a' is less than 'b'
+   ";"    ";"     0   the same char
+   "%3B"  ";"    -1   the escape comes first
+   ";"    "%3B"   1
+   @endcode
+
+   @param lhs_char The char of the left string,
+   decoded: ';' for both ";" and "%3B"
+   @param lhs_stays_encoded Whether normalization
+   keeps it as an escape: true for "%3B", false
+   for ";" and for "%61", which becomes "a"
+   @param rhs_char Like lhs_char, for the right
+   string
+   @param rhs_stays_encoded Like
+   lhs_stays_encoded, for the right string
+   @return -1, 0 or 1
+*/
+int
+compare_chars(
+    char lhs_char,
+    bool lhs_stays_encoded,
+    char rhs_char,
+    bool rhs_stays_encoded) noexcept
+{
+    if (lhs_char != rhs_char)
+        return lhs_char < rhs_char ? -1 : 1;
+    if (lhs_stays_encoded != rhs_stays_encoded)
+        return lhs_stays_encoded ? -1 : 1;
+    return 0;
+}
+
+template <class Transform>
+int
+compare_encoded_impl(
+    core::string_view lhs,
+    core::string_view rhs,
+    Transform transform) noexcept
+{
+    std::size_t n0 = 0;
+    std::size_t n1 = 0;
+    char lhs_char = 0;
+    char rhs_char = 0;
+    bool lhs_stays_encoded = false;
+    bool rhs_stays_encoded = false;
+    while(
+        !lhs.empty() &&
+        !rhs.empty())
+    {
+        pop_encoded_front(
+            lhs, lhs_char, lhs_stays_encoded, n0);
+        pop_encoded_front(
+            rhs, rhs_char, rhs_stays_encoded, n1);
+        int const cmp = compare_chars(
+            transform(lhs_char), lhs_stays_encoded,
+            transform(rhs_char), rhs_stays_encoded);
+        if (cmp != 0)
+            return cmp;
+    }
+    n0 += detail::decode_bytes_unsafe(lhs);
+    n1 += detail::decode_bytes_unsafe(rhs);
+    if (n0 == n1)
+        return 0;
+    if (n0 < n1)
+        return -1;
+    return 1;
+}
+
+template <class Transform>
+void
+digest_encoded_impl(
+    core::string_view s,
+    fnv_1a& hasher,
+    Transform transform) noexcept
+{
+    char c = 0;
+    bool stays_encoded = false;
+    std::size_t n = 0;
+    while(!s.empty())
+    {
+        pop_encoded_front(s, c, stays_encoded, n);
+        if (stays_encoded)
+        {
+            hasher.put('%');
+        }
+        hasher.put(transform(c));
+    }
+}
+
+struct identity_char
+{
+    char
+    operator()(char c) const noexcept
+    {
+        return c;
+    }
+};
+
+struct lower_char
+{
+    char
+    operator()(char c) const noexcept
+    {
+        return grammar::to_lower(c);
+    }
+};
+
+} // (anon)
+
+/* Remove the first char of a string and decode it
+
+   @code
+   encoded   decoded   stays_encoded
+   "a"       'a'       false
+   "%61"     'a'       false
+   ";"       ';'       false
+   "%3B"     ';'       true
+   @endcode
+
+   @param encoded The string to read. The char, or
+   the whole escape, is removed from its front.
+   It cannot be empty.
+   @param decoded Set to the char, decoded
+   @param stays_encoded Set to whether
+   normalization keeps the char as an escape
+   @param n_decoded Incremented by one: the number
+   of decoded chars the caller has read so far
+*/
 void
 pop_encoded_front(
-    core::string_view& s,
-    char& c,
-    std::size_t& n) noexcept
+    core::string_view& encoded,
+    char& decoded,
+    bool& stays_encoded,
+    std::size_t& n_decoded) noexcept
 {
-    if(s.front() != '%')
+    if(encoded.front() != '%')
     {
-        c = s.front();
-        s.remove_prefix(1);
+        decoded = encoded.front();
+        stays_encoded = false;
+        encoded.remove_prefix(1);
     }
     else
     {
         detail::decode_unsafe(
-            &c,
-            &c + 1,
-            s.substr(0, 3));
-        s.remove_prefix(3);
+            &decoded,
+            &decoded + 1,
+            encoded.substr(0, 3));
+        stays_encoded = !unreserved_chars(decoded);
+        encoded.remove_prefix(3);
     }
-    ++n;
+    ++n_decoded;
 }
 
 int
@@ -51,82 +191,8 @@ compare_encoded(
     core::string_view lhs,
     core::string_view rhs) noexcept
 {
-    std::size_t n0 = 0;
-    std::size_t n1 = 0;
-    char c0 = 0;
-    char c1 = 0;
-    while(
-        !lhs.empty() &&
-        !rhs.empty())
-    {
-        pop_encoded_front(lhs, c0, n0);
-        pop_encoded_front(rhs, c1, n1);
-        if (c0 < c1)
-            return -1;
-        if (c1 < c0)
-            return 1;
-    }
-    n0 += detail::decode_bytes_unsafe(lhs);
-    n1 += detail::decode_bytes_unsafe(rhs);
-    if (n0 == n1)
-        return 0;
-    if (n0 < n1)
-        return -1;
-    return 1;
-}
-
-int
-compare_encoded_query(
-    core::string_view lhs,
-    core::string_view rhs) noexcept
-{
-    static constexpr
-    grammar::lut_chars
-    query_compare_exception_lut = "&=+";
-
-    std::size_t n0 = 0;
-    std::size_t n1 = 0;
-    char c0 = 0;
-    char c1 = 0;
-    while(
-        !lhs.empty() &&
-        !rhs.empty())
-    {
-        bool const lhs_was_decoded = lhs.front() != '%';
-        bool const rhs_was_decoded = rhs.front() != '%';
-        pop_encoded_front(lhs, c0, n0);
-        pop_encoded_front(rhs, c1, n1);
-        if (c0 < c1)
-            return -1;
-        if (c1 < c0)
-            return 1;
-        // The decoded chars are the same, but
-        // are these query exceptions that have
-        // different meanings when decoded?
-        if (query_compare_exception_lut(c0))
-        {
-            // If so, we only continue if both
-            // chars were decoded or encoded
-            // the same way.
-            if (lhs_was_decoded == rhs_was_decoded)
-                continue;
-            // Otherwise, we return a value != 0
-            // because these chars are not equal.
-            // If rhs was the decoded one, it contains
-            // an ascii char higher than '%'
-            if (rhs_was_decoded)
-                return -1;
-            else
-                return 1;
-        }
-    }
-    n0 += detail::decode_bytes_unsafe(lhs);
-    n1 += detail::decode_bytes_unsafe(rhs);
-    if (n0 == n1)
-        return 0;
-    if (n0 < n1)
-        return -1;
-    return 1;
+    return compare_encoded_impl(
+        lhs, rhs, identity_char{});
 }
 
 void
@@ -134,13 +200,8 @@ digest_encoded(
     core::string_view s,
     fnv_1a& hasher) noexcept
 {
-    char c = 0;
-    std::size_t n = 0;
-    while(!s.empty())
-    {
-        pop_encoded_front(s, c, n);
-        hasher.put(c);
-    }
+    digest_encoded_impl(
+        s, hasher, identity_char{});
 }
 
 int
@@ -148,30 +209,8 @@ ci_compare_encoded(
     core::string_view lhs,
     core::string_view rhs) noexcept
 {
-    std::size_t n0 = 0;
-    std::size_t n1 = 0;
-    char c0 = 0;
-    char c1 = 0;
-    while (
-        !lhs.empty() &&
-        !rhs.empty())
-    {
-        pop_encoded_front(lhs, c0, n0);
-        pop_encoded_front(rhs, c1, n1);
-        c0 = grammar::to_lower(c0);
-        c1 = grammar::to_lower(c1);
-        if (c0 < c1)
-            return -1;
-        if (c1 < c0)
-            return 1;
-    }
-    n0 += detail::decode_bytes_unsafe(lhs);
-    n1 += detail::decode_bytes_unsafe(rhs);
-    if (n0 == n1)
-        return 0;
-    if (n0 < n1)
-        return -1;
-    return 1;
+    return compare_encoded_impl(
+        lhs, rhs, lower_char{});
 }
 
 void
@@ -179,14 +218,8 @@ ci_digest_encoded(
     core::string_view s,
     fnv_1a& hasher) noexcept
 {
-    char c = 0;
-    std::size_t n = 0;
-    while(!s.empty())
-    {
-        pop_encoded_front(s, c, n);
-        c = grammar::to_lower(c);
-        hasher.put(c);
-    }
+    digest_encoded_impl(
+        s, hasher, lower_char{});
 }
 
 int
@@ -665,11 +698,16 @@ namespace {
    adds a "./" prefix that this class emits too:
    "a/..//b" and ".//b" both become ".//b".
 
-   @li Segments are compared after decoding, so
-   "%2E%2E" is "..". An encoded slash ("%2F") is
-   not decoded by normalize() and is not a
-   separator, so it is produced as '/' with a
-   flag that lets callers tell it apart.
+   @li Unreserved chars are decoded, so "%2E%2E"
+   is "..". An encoded reserved char, such as
+   "%2F" or "%3B", is not decoded by normalize(),
+   so it is produced decoded with a flag that lets
+   callers tell it apart from '/' or ';'.
+
+   @li Without a scheme or an authority, a colon
+   in the first segment would read as a scheme,
+   so normalize() encodes it and this class sets
+   the same flag: "./a:b" becomes "a%3Ab".
 */
 class normalized_path_reverse
 {
@@ -778,12 +816,23 @@ class normalized_path_reverse
     // returns false.
     bool done_ = false;
 
+    // The path has no scheme or authority before
+    // it, so normalize() encodes the colons of its
+    // first segment
+    bool no_scheme_or_authority_ = false;
+
+    // The segment being produced is the first of
+    // the normalized path and its colons are
+    // encoded: "b:c" in "a/../b:c"
+    bool encode_colons_ = false;
+
     /* A char of a segment after decoding
 
        The decoded value, and whether it was an
-       encoded slash ("%2F"). An encoded slash
-       decodes to '/' but is not a separator, so
-       callers need to tell it apart.
+       encoded reserved char, which normalize()
+       keeps encoded. "%2F" decodes to '/' but is
+       not a separator, so callers need to tell
+       it apart.
 
        @code
        "b"    ->  { 'b', false }
@@ -794,7 +843,7 @@ class normalized_path_reverse
     struct decoded_char
     {
         char value;
-        bool encoded_slash;
+        bool stays_encoded;
     };
 
     /* Remove the decoded last char of a segment
@@ -821,7 +870,7 @@ class normalized_path_reverse
             detail::decode_unsafe(
                 &c, &c + 1, s.substr(s.size() - 3));
             s.remove_suffix(3);
-            return { c, c == '/' };
+            return { c, !unreserved_chars(c) };
         }
         char c = s.back();
         s.remove_suffix(1);
@@ -1030,6 +1079,35 @@ class normalized_path_reverse
         return false;
     }
 
+    /* Whether to encode the colons of the segment
+
+       Only the first segment of the normalized
+       path needs it, so this looks for another
+       segment before the current one. The search
+       stops at the next segment that survives, so
+       reading the whole path is still O(n).
+
+       @code
+       path        segment   result
+       a/../b:c    "b:c"     true:  normalizes to "b%3Ac"
+       a/b:c       "b:c"     false: "a" comes before it
+       /b:c        "b:c"     false: the path is absolute
+       @endcode
+    */
+    bool
+    needs_encoded_colons() const noexcept
+    {
+        if (!no_scheme_or_authority_ ||
+            absolute_ ||
+            !seg_.contains(':'))
+        {
+            return false;
+        }
+        normalized_path_reverse rest(*this);
+        rest.seg_ = {};
+        return !rest.advance();
+    }
+
 public:
     /* Prepare to read a path from its end
 
@@ -1038,10 +1116,12 @@ public:
     */
     explicit
     normalized_path_reverse(
-        segments_encoded_view segs) noexcept
+        segments_encoded_view segs,
+        bool no_scheme_or_authority) noexcept
         : begin_(segs.begin())
         , it_(segs.end())
         , absolute_(segs.is_absolute())
+        , no_scheme_or_authority_(no_scheme_or_authority)
     {
     }
 
@@ -1049,7 +1129,7 @@ public:
 
        Returns false when all chars were
        produced. The flag is set when the char
-       is an encoded slash.
+       is percent-encoded in the normalized path.
 
        @code
        path:    x/./y/..
@@ -1059,9 +1139,9 @@ public:
     bool
     next(
         char& c,
-        bool& encoded_slash) noexcept
+        bool& stays_encoded) noexcept
     {
-        encoded_slash = false;
+        stays_encoded = false;
         for (;;)
         {
             if (!seg_.empty())
@@ -1069,7 +1149,9 @@ public:
                 decoded_char const d =
                     pop_last_decoded_char(seg_);
                 c = d.value;
-                encoded_slash = d.encoded_slash;
+                stays_encoded =
+                    d.stays_encoded ||
+                    (encode_colons_ && c == ':');
                 return true;
             }
             if (done_)
@@ -1078,6 +1160,7 @@ public:
             }
             if (advance())
             {
+                encode_colons_ = needs_encoded_colons();
                 if (n_produced_ == 1)
                 {
                     // nothing follows the last segment
@@ -1100,7 +1183,7 @@ public:
 
        Like the other overload, for callers that
        only count or skip chars and do not need
-       to know whether it was an encoded slash.
+       to know whether it was encoded.
 
        @code
        path:    x/./y/..
@@ -1110,8 +1193,8 @@ public:
     bool
     next(char& c) noexcept
     {
-        bool encoded_slash = false;
-        return next(c, encoded_slash);
+        bool stays_encoded = false;
+        return next(c, stays_encoded);
     }
 
     /* Skip the next n chars from the end
@@ -1152,7 +1235,9 @@ std::size_t
 normalized_path_size(
     segments_encoded_view segs) noexcept
 {
-    normalized_path_reverse r(segs);
+    // an encoded char counts as one char, so the
+    // colons of the first segment do not matter
+    normalized_path_reverse r(segs, false);
     std::size_t n = 0;
     char c = 0;
     while (r.next(c))
@@ -1171,40 +1256,35 @@ normalized_path_size(
    paths that segments_compare() finds equal
    always hash equal. The chars are hashed
    from the end of the path, in the order
-   normalized_path_reverse produces them. An
-   encoded slash is written "%2F" in
-   uppercase, as normalize() writes it, and
-   those three chars are hashed from the end
-   too, like any others:
+   normalized_path_reverse produces them. A
+   char that stays encoded is hashed as the
+   decoded char and then '%', so that it hashes
+   differently from the char itself:
 
    @code
    path       normalized   hashed
    /.         /            '/'
    a/../..    ..           '.' '.'
-   a%2fb      a%2Fb        'b' 'F' '2' '%' 'a'
+   a%2fb      a%2Fb        'b' '/' '%' 'a'
    @endcode
 */
 void
 normalized_path_digest(
     segments_encoded_view segs,
+    bool no_scheme_or_authority,
     fnv_1a& hasher) noexcept
 {
-    normalized_path_reverse r(segs);
+    normalized_path_reverse r(
+        segs, no_scheme_or_authority);
     char c = 0;
-    bool encoded_slash = false;
-    while (r.next(c, encoded_slash))
+    bool stays_encoded = false;
+    while (r.next(c, stays_encoded))
     {
-        if (!encoded_slash)
+        hasher.put(c);
+        if (stays_encoded)
         {
-            hasher.put(c);
-            continue;
+            hasher.put('%');
         }
-        // an encoded slash stays encoded in
-        // the normalized path, and its chars
-        // are hashed from the end as well
-        hasher.put('F');
-        hasher.put('2');
-        hasher.put('%');
     }
 }
 
@@ -1243,18 +1323,20 @@ normalized_path_digest(
    result: -1, from ('a','b')
    @endcode
 
-   An encoded slash and a '/' are the same char
-   with a different meaning. The encoded slash
-   sorts first, as the '%' it is written with
-   would.
+   An encoded reserved char and the char itself,
+   such as "%2F" and '/', have different
+   meanings. The encoded one sorts first.
 */
 int
 segments_compare(
     segments_encoded_view seg0,
-    segments_encoded_view seg1) noexcept
+    segments_encoded_view seg1,
+    bool no_scheme_or_authority) noexcept
 {
-    normalized_path_reverse r0(seg0);
-    normalized_path_reverse r1(seg1);
+    normalized_path_reverse r0(
+        seg0, no_scheme_or_authority);
+    normalized_path_reverse r1(
+        seg1, no_scheme_or_authority);
     std::size_t const n0 = normalized_path_size(seg0);
     std::size_t const n1 = normalized_path_size(seg1);
     std::size_t const n = (std::min)(n0, n1);
@@ -1270,31 +1352,24 @@ segments_compare(
     // compare the common prefix from the end,
     // keeping the first difference
     int cmp = 0;
-    char c0 = 0;
-    char c1 = 0;
-    bool e0 = false;
-    bool e1 = false;
+    char lhs_char = 0;
+    char rhs_char = 0;
+    bool lhs_stays_encoded = false;
+    bool rhs_stays_encoded = false;
     for (std::size_t i = 0; i < n; ++i)
     {
-        bool const ok0 = r0.next(c0, e0);
-        bool const ok1 = r1.next(c1, e1);
+        bool const ok0 = r0.next(
+            lhs_char, lhs_stays_encoded);
+        bool const ok1 = r1.next(
+            rhs_char, rhs_stays_encoded);
         BOOST_ASSERT(ok0 && ok1);
         ignore_unused(ok0, ok1);
-        if (c0 < c1)
+        int const cur = compare_chars(
+            lhs_char, lhs_stays_encoded,
+            rhs_char, rhs_stays_encoded);
+        if (cur != 0)
         {
-            cmp = -1;
-        }
-        else if (c1 < c0)
-        {
-            cmp = +1;
-        }
-        else if (e0 != e1)
-        {
-            // same char, but only one of them
-            // is an encoded slash, which is
-            // not a path separator: it sorts
-            // like the '%' it keeps
-            cmp = e0 ? -1 : +1;
+            cmp = cur;
         }
     }
     if (cmp != 0 ||

@@ -301,7 +301,7 @@ The table below demonstrates the results achieved by performing various modifica
 // Row 11, Column 2
 |cpp:boost::urls::url::normalize[`normalize()`]
 // Row 11, Column 3
-|"my%3Asharona/billa:bong"
+|"my%3Asharona/billa%3Abong"
 
 // Row 12, Column 1
 |"./my:sharona"
