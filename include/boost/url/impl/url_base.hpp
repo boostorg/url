@@ -1910,6 +1910,25 @@ normalize_authority()
     }
     decoded_to_lower_impl(id_host);
 
+    // The decoded host can match a different rule:
+    // "%31.2.3.4" is a reg-name, but "1.2.3.4" is an
+    // IPv4address. Update the host type to the rule
+    // it matches now.
+    if (host_type() == urls::host_type::name)
+    {
+        auto const rv = parse_ipv4_address(
+            impl_.get(id_host));
+        if (rv)
+        {
+            impl_.host_type_ = urls::host_type::ipv4;
+            auto const bytes = rv->to_bytes();
+            std::memcpy(
+                impl_.ip_addr_,
+                bytes.data(),
+                bytes.size());
+        }
+    }
+
     // normalize password
     normalize_octets_impl(id_pass, op);
 

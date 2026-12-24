@@ -1727,6 +1727,37 @@ struct url_test
             check_all("http://h/#", "", "#");
         }
 
+        // issue #1021: a host name that
+        // normalizes to an IPv4 address becomes one,
+        // as when the result is parsed again
+        {
+            auto check = [](
+                core::string_view s,
+                core::string_view after,
+                host_type type)
+            {
+                url u = parse_uri(s).value();
+                BOOST_TEST(u.host_type() == host_type::name);
+                u.normalize();
+                BOOST_TEST_EQ(u.buffer(), after);
+                url_view const v = parse_uri(after).value();
+                BOOST_TEST(u.host_type() == type);
+                BOOST_TEST(v.host_type() == type);
+                BOOST_TEST_EQ(
+                    u.host_ipv4_address(),
+                    v.host_ipv4_address());
+                BOOST_TEST_EQ(u.host(), v.host());
+            };
+            check("http://%31.2.3.4/", "http://1.2.3.4/",
+                host_type::ipv4);
+            check("http://u@1%2E2.3.4:80/", "http://u@1.2.3.4:80/",
+                host_type::ipv4);
+            check("http://%31.2.3.4.5/", "http://1.2.3.4.5/",
+                host_type::name);
+            check("http://%61.b/", "http://a.b/",
+                host_type::name);
+        }
+
         // issue #1021: escaped reserved chars stay
         // encoded in every component, and are not
         // equal to the plain char
