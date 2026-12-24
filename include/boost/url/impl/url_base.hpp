@@ -28,6 +28,7 @@
 #include <boost/url/rfc/authority_rule.hpp>
 #include <boost/url/rfc/query_rule.hpp>
 #include <boost/url/rfc/ipv6_address_rule.hpp>
+#include <boost/url/rfc/unreserved_chars.hpp>
 #include <boost/url/rfc/detail/charsets.hpp>
 #include <boost/url/rfc/detail/host_rule.hpp>
 #include <boost/url/rfc/detail/ipvfuture_rule.hpp>
@@ -1836,15 +1837,11 @@ resolve(
 //
 //------------------------------------------------
 
-template <
-    class AllowedCharset,
-    class IgnoredCharset>
+inline
 void
 url_base::
 normalize_octets_impl(
     int id,
-    AllowedCharset const& allowed,
-    IgnoredCharset const& ignored,
     op_t& op) noexcept
 {
     char* it = s_ + impl_.offset(id);
@@ -1864,8 +1861,7 @@ normalize_octets_impl(
 
         // decode unreserved octets
         d = detail::decode_one(it + 1);
-        if (allowed(d) &&
-            !ignored(d))
+        if (unreserved_chars(d))
         {
             *dest = d;
             it += 3;
@@ -1888,18 +1884,6 @@ normalize_octets_impl(
     }
 }
 
-template<class CharSet>
-void
-url_base::
-normalize_octets_impl(
-    int idx,
-    CharSet const& allowed,
-    op_t& op) noexcept
-{
-    return normalize_octets_impl(
-        idx, allowed, detail::empty_chars, op);
-}
-
 inline
 url_base&
 url_base::
@@ -1919,17 +1903,15 @@ normalize_authority()
     // normalize host
     if (host_type() == urls::host_type::name)
     {
-        normalize_octets_impl(
-            id_host,
-            detail::reg_name_chars, op);
+        normalize_octets_impl(id_host, op);
     }
     decoded_to_lower_impl(id_host);
 
     // normalize password
-    normalize_octets_impl(id_pass, detail::password_chars, op);
+    normalize_octets_impl(id_pass, op);
 
     // normalize user
-    normalize_octets_impl(id_user, detail::user_chars, op);
+    normalize_octets_impl(id_user, op);
     return *this;
 }
 
@@ -1941,20 +1923,17 @@ normalize_path()
     op_t op(*this);
 
     // Decode percent-encoded characters that are
-    // valid unencoded in path segments (pchar),
-    // and uppercase remaining hex digits.
+    // unreserved, and uppercase remaining hex digits.
     //
     // This can introduce:
     //   - New '.' from %2E (dot is unreserved)
-    //   - New ':' from %3A (colon is a pchar)
     // This cannot introduce:
-    //   - New '/' (%2F stays encoded, '/' is not
-    //     a segment character)
+    //   - New '/' or ':' (%2F and %3A stay encoded
+    //     because they are reserved)
     //
-    // These new '.' and ':' characters can create
-    // ambiguities that remove_dot_segments_impl
-    // must handle.
-    normalize_octets_impl(id_path, detail::segment_chars, op);
+    // These new '.' characters can create dot
+    // segments that remove_dot_segments_impl must handle.
+    normalize_octets_impl(id_path, op);
     remove_dot_segments_impl();
     return *this;
 }
@@ -2187,16 +2166,12 @@ remove_dot_segments_impl()
     // misinterpreted as a scheme delimiter when
     // serialized and re-parsed.
     //
-    // Colons can appear in the first segment either
-    // because they were already there (decoded from
-    // %3A by the caller), or because remove_dot_segments
-    // (Step 2) canceled preceding segments via ".."
-    // and exposed a colon that was deeper in the path.
-    //
-    // Example (pre-existing):
-    //   my:sharona (from my%3Asharona)
-    //   -> Step 4: my%3Asharona
-    // Example (exposed by dot removal):
+    // Colons can appear in the first segment because
+    // remove_dot_segments (Step 2) removed the
+    // segments before it and exposed a colon that
+    // was deeper in the path:
+    //   ./b:c -> Step 2: b:c
+    //   -> Step 4: b%3Ac
     //   a/../b:c -> Step 2: b:c
     //   -> Step 4: b%3Ac
     //
@@ -2272,11 +2247,7 @@ url_base::
 normalize_query()
 {
     op_t op(*this);
-    normalize_octets_impl(
-        id_query,
-        detail::query_chars,
-        detail::query_ignore_chars,
-        op);
+    normalize_octets_impl(id_query, op);
     return *this;
 }
 
@@ -2286,8 +2257,7 @@ url_base::
 normalize_fragment()
 {
     op_t op(*this);
-    normalize_octets_impl(
-        id_frag, detail::fragment_chars, op);
+    normalize_octets_impl(id_frag, op);
     return *this;
 }
 

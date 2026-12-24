@@ -3032,26 +3032,10 @@ private:
         detail::any_params_iter&&) ->
             detail::params_iter_impl;
 
-    // Decode any unnecessary percent-escapes
-    // and ensures hexadecimals are uppercase.
-    // The encoding of ignored characters is
-    // preserved.
-    template
-        <class AllowedCharSet,
-         class IgnoredCharSet>
-    void
-    normalize_octets_impl(
-        int,
-        AllowedCharSet const& allowed,
-        IgnoredCharSet const& ignored,
-        op_t&) noexcept;
-
-    template<class CharSet>
-    void
-    normalize_octets_impl(
-        int,
-        CharSet const& allowed,
-        op_t&) noexcept;
+    // Decode the percent-escapes of unreserved
+    // characters and ensure the hexadecimals of
+    // the others are uppercase.
+    void normalize_octets_impl(int, op_t&) noexcept;
 
     void remove_dot_segments_impl();
 

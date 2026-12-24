@@ -27,31 +27,27 @@ namespace detail {
 
 void
 pop_encoded_front(
-    core::string_view& s,
-    char& c,
-    std::size_t& n) noexcept;
+    core::string_view& encoded,
+    char& decoded,
+    bool& stays_encoded,
+    std::size_t& n_decoded) noexcept;
 
-// compare two core::string_views as if they are both
-// percent-decoded
+// The functions below treat a percent-encoded
+// unreserved char as the char itself: "%61" is "a".
+// A reserved char and its percent-encoded form are
+// different, as in rfc3986 section 2.2: "%3B" is
+// not ";".
+
+// compare two core::string_views as if their octets
+// were normalized
 BOOST_URL_DECL
 int
 compare_encoded(
     core::string_view lhs,
     core::string_view rhs) noexcept;
 
-// compare two core::string_views as if they are both
-// percent-decoded but do not consider the special
-// query chars ("&=+") equivalent unless they are
-// both decoded or encoded the same way, because
-// that gives them different meanings
-BOOST_URL_DECL
-int
-compare_encoded_query(
-    core::string_view lhs,
-    core::string_view rhs) noexcept;
-
-// digest a core::string_view as if it were
-// percent-decoded
+// digest a core::string_view as if its octets were
+// normalized
 BOOST_URL_DECL
 void
 digest_encoded(
@@ -64,15 +60,15 @@ digest(
     fnv_1a& hasher) noexcept;
 
 // compare two core::string_views as if they are both
-// percent-decoded and lowercase
+// normalized and lowercase
 BOOST_URL_DECL
 int
 ci_compare_encoded(
     core::string_view lhs,
     core::string_view rhs) noexcept;
 
-// digest a core::string_view as if it were decoded
-// and lowercase
+// digest a core::string_view as if its octets were
+// normalized and lowercase
 BOOST_URL_DECL
 void
 ci_digest_encoded(
@@ -108,11 +104,15 @@ remove_dot_segments(
     char const* end,
     core::string_view input) noexcept;
 
-// digest a path as if it were normalized
+// digest a path as if it were normalized. The
+// colons of the first segment are encoded when the
+// url has no scheme or authority, because
+// normalize() encodes them.
 BOOST_URL_DECL
 void
 normalized_path_digest(
     segments_encoded_view segs,
+    bool no_scheme_or_authority,
     fnv_1a& hasher) noexcept;
 
 // compare two paths as if they were normalized
@@ -120,7 +120,8 @@ BOOST_URL_DECL
 int
 segments_compare(
     segments_encoded_view seg0,
-    segments_encoded_view seg1) noexcept;
+    segments_encoded_view seg1,
+    bool no_scheme_or_authority) noexcept;
 
 } // detail
 } // urls

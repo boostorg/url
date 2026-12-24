@@ -1666,6 +1666,72 @@ struct url_test
             check("a/..//", "/./");
             check("a/..//", "/a/..");
             check("a/..//", "/a/../");
+
+            // issue #1021: every ASCII char, escaped
+            // and plain, in each component.
+            // `delimiters` cannot be plain there.
+            auto check_all = [&](
+                std::string const& prefix,
+                std::string const& suffix,
+                core::string_view delimiters)
+            {
+                core::string_view const hex =
+                    "0123456789ABCDEF";
+                std::size_t n = 0;
+                for (int i = 0x21; i < 0x7f; ++i)
+                {
+                    char const c = static_cast<char>(i);
+                    std::string const plain =
+                        prefix + c + suffix;
+                    if (delimiters.contains(c) ||
+                        !parse_uri(plain))
+                        continue;
+                    std::string const encoded =
+                        prefix + '%' + hex[i / 16] +
+                        hex[i % 16] + suffix;
+                    check(encoded, plain);
+                    BOOST_TEST_EQ(
+                        parse_uri(encoded).value() ==
+                            parse_uri(plain).value(),
+                        unreserved_chars(c));
+                    ++n;
+                }
+                // unreserved chars and sub-delims
+                BOOST_TEST_GE(n, 77u);
+            };
+            check_all("http://", "@h/", ":/?#@");
+            check_all("http://u:", "@h/", "/?#@");
+            check_all("http://h", "/", ":/?#@");
+            check_all("http://h/", "", "/?#");
+            check_all("http://h/?", "", "#");
+            check_all("http://h/#", "", "#");
+        }
+
+        // issue #1021: escaped reserved chars stay
+        // encoded in every component, and are not
+        // equal to the plain char
+        {
+            auto check = [](
+                core::string_view encoded,
+                core::string_view plain)
+            {
+                url u = parse_uri(encoded).value();
+                u.normalize();
+                BOOST_TEST_EQ(u.buffer(), encoded);
+                url_view const u1 =
+                    parse_uri(encoded).value();
+                url_view const u2 =
+                    parse_uri(plain).value();
+                BOOST_TEST_NE(u1, u2);
+                std::hash<url_view> h;
+                BOOST_TEST_NE(h(u1), h(u2));
+            };
+            check("http://u%21@a/", "http://u!@a/");
+            check("http://u:p%3A@a/", "http://u:p:@a/");
+            check("http://a%2Cb/", "http://a,b/");
+            check("http://a/x;v=1%3B2", "http://a/x;v=1;2");
+            check("http://a/?x%2Fy", "http://a/?x/y");
+            check("http://a/#x%3Fy", "http://a/#x?y");
         }
 
         // normalize() keeps a "/." or "./" prefix
