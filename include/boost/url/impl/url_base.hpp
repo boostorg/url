@@ -1345,25 +1345,23 @@ set_path(
 //
 //  Update path parameters
 //
-    // get the encoded_path with the replacements we applied
-    if (s == "/")
+// Count segments in the final encoded path,
+    // after any prefix added above. A "./" or
+    // "/./" prefix is not a segment of its own,
+    // which path_segments accounts for.
+    auto const p = impl_.get(id_path);
+    if (p.empty() || p == "/")
     {
-        // "/" maps to sequence {}
+        // "" and "/" map to sequence {}
         impl_.nseg_ = 0;
-    }
-    else if (!s.empty())
-    {
-        if (s.starts_with("/./"))
-            s = s.substr(2);
-        // count segments as number of '/'s + 1
-        impl_.nseg_ = detail::to_size_type(
-            std::count(
-                s.begin() + 1, s.end(), '/') + 1);
     }
     else
     {
-        // an empty relative path maps to sequence {}
-        impl_.nseg_ = 0;
+        auto const nseg = static_cast<std::size_t>(
+            std::count(
+                p.begin() + 1, p.end(), '/') + 1);
+        impl_.nseg_ = detail::to_size_type(
+            detail::path_segments(p, nseg));
     }
 
     check_invariants();
@@ -1460,25 +1458,23 @@ set_encoded_path(
 //
 //  Update path parameters
 //
-    // get the encoded_path with the replacements we applied
-    if (s == "/")
+// Count segments in the final encoded path,
+    // after any prefix added above. A "./" or
+    // "/./" prefix is not a segment of its own,
+    // which path_segments accounts for.
+    auto const p = impl_.get(id_path);
+    if (p.empty() || p == "/")
     {
-        // "/" maps to sequence {}
+        // "" and "/" map to sequence {}
         impl_.nseg_ = 0;
-    }
-    else if (!s.empty())
-    {
-        if (s.starts_with("/./"))
-            s = s.substr(2);
-        // count segments as number of '/'s + 1
-        impl_.nseg_ = detail::to_size_type(
-            std::count(
-                s.begin() + 1, s.end(), '/') + 1);
     }
     else
     {
-        // an empty relative path maps to sequence {}
-        impl_.nseg_ = 0;
+        auto const nseg = static_cast<std::size_t>(
+            std::count(
+                p.begin() + 1, p.end(), '/') + 1);
+        impl_.nseg_ = detail::to_size_type(
+            detail::path_segments(p, nseg));
     }
 
     check_invariants();
