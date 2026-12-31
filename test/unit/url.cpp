@@ -473,6 +473,17 @@ struct url_test
                 BOOST_TEST_CSTR_EQ(u.encoded_target(), "/");
                 BOOST_TEST_EQ(u.encoded_segments().size(), 0);
             }
+            {
+                // A "./" prefix is not a segment
+                urls::url u;
+                u.set_path("./x");
+                BOOST_TEST_EQ(u.segments().size(), 1);
+                BOOST_TEST_CSTR_EQ(u.segments().front(), "x");
+                urls::url v("http://h/a");
+                v.set_encoded_path("./x/y");
+                BOOST_TEST_EQ(v.segments().size(), 2);
+                BOOST_TEST_CSTR_EQ(v.segments().back(), "y");
+            }
             // path normalization does not encode "/"
             {
                 core::string_view s = "/a%2Fb/";
